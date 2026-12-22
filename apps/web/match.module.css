@@ -122,6 +122,9 @@ main {
   font-size: 14px;
   font-weight: 500;
 }
+.meta {
+  flex-wrap: wrap;
+}
 .meta strong {
   font-weight: 750;
   font-size: 12px;
@@ -506,6 +509,7 @@ dialog form button {
     gap: 9px;
     font-size: 12px;
   }
+
   .meta strong {
     font-size: 10px;
   }

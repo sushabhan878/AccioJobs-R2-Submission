@@ -59,3 +59,47 @@ it('ends on an extra and ties on a final dot', () => {
   chase.score.wickets = 9
   expect(advance(chase, 'wicket', 1, '').ball.overEnd).toBe(true)
 })
+import { weights } from './simulation.ts'
+import { phase, prediction } from '../contracts/index.ts'
+it('applies phase, chase pressure, free hits and extra limits to seeded draws', () => {
+  expect([0, 35, 36, 89, 90, 119].map(phase)).toEqual([
+    'Powerplay',
+    'Powerplay',
+    'Middle',
+    'Middle',
+    'Death',
+    'Death',
+  ])
+  const s = initial(2, 170)
+  s.score.legalBalls = 100
+  s.score.runs = 110
+  const urgent = weights(s)
+  s.score.runs = 164
+  expect(urgent[5]).toBeGreaterThan(weights(s)[5])
+  expect(urgent[6]).toBeGreaterThan(weights(s)[6])
+  const nb = advance(s, 'no_ball', 1, '').next
+  const wide = advance(nb, 'wide', 2, '').next
+  expect(wide.freeHit).toBe(true)
+  expect(weights(wide).slice(6)).toEqual([0, 0, 0])
+  expect(() => advance(wide, 'wicket', 3, '')).toThrow()
+  expect(draw(wide, 123)).toEqual(draw(wide, 123))
+  expect(prediction(advance(initial(), 'wide', 1, '').next)?.over).toBe(2)
+})
+it('resumes exactly across a serialized checkpoint and caps every bowler at four overs', () => {
+  let state = initial(),
+    rng = 1024
+  for (let seq = 1; seq <= 1800; seq++) {
+    const d = draw(state, rng)
+    expect(draw(JSON.parse(JSON.stringify(state)), rng)).toEqual(d)
+    rng = d.rng
+    state = advance(state, d.outcome, seq, '').next
+  }
+  const spell = new Map<number, number>()
+  state = initial()
+  for (let i = 1; i <= 120; i++) {
+    const { ball, next } = advance(state, 0, i, '')
+    spell.set(ball.bowlerId, (spell.get(ball.bowlerId) ?? 0) + 1)
+    state = next
+  }
+  expect([...spell.values()]).toEqual([24, 24, 24, 24, 24])
+})

@@ -12,37 +12,7 @@ import {
 export const bucket = (n: number) => buckets[n <= 5 ? 0 : n <= 10 ? 1 : 2]
 export const points = (a: Bucket, b: Bucket) =>
   [10, 3, 0][Math.abs(buckets.indexOf(a) - buckets.indexOf(b))]
-export function draw(s: State, seed: number) {
-  let rng = seed
-  for (;;) {
-    rng = (Math.imul(1664525, rng) + 1013904223) >>> 0
-    const r = rng % 100
-    const outcome: Outcome =
-      r < 29
-        ? 0
-        : r < 62
-          ? 1
-          : r < 73
-            ? 2
-            : r < 75
-              ? 3
-              : r < 86
-                ? 4
-                : r < 91
-                  ? 6
-                  : r < 96
-                    ? 'wicket'
-                    : r < 99
-                      ? 'wide'
-                      : 'no_ball'
-    if (
-      (outcome === 'wicket' && s.freeHit) ||
-      (s.extraStreak >= 2 && (outcome === 'wide' || outcome === 'no_ball'))
-    )
-      continue
-    return { rng, outcome }
-  }
-}
+export { draw } from './simulation.ts'
 export function advance(s: State, o: Outcome, seq: number, occurredAt: string) {
   if (!Number.isSafeInteger(seq)) throw Error('unsafe sequence')
   const legal = o !== 'wide' && o !== 'no_ball',

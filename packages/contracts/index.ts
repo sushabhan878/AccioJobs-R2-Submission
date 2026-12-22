@@ -81,20 +81,33 @@ export interface Ball extends State {
   commentary?: string
   revision?: number
 }
+export function phase(balls: number) {
+  return balls < 36 ? 'Powerplay' : balls < 90 ? 'Middle' : 'Death'
+}
 export function describe(b: Ball) {
-  return (
-    names[b.bowlerId] +
-    ' to ' +
-    names[b.strikerId] +
-    ', ' +
-    (b.wicket
-      ? 'bowled!'
-      : b.extras
-        ? b.kind.replace('_', ' ')
-        : b.batRuns === 0
-          ? 'no run'
-          : b.batRuns + ' run' + (b.batRuns === 1 ? '' : 's'))
-  )
+  const who = names[b.strikerId]
+  const line = b.wicket
+    ? names[b.bowlerId] + ' bowls ' + who + '!'
+    : b.extras
+      ? b.kind === 'wide'
+        ? 'Wide. One extra.'
+        : 'No-ball. One extra.'
+      : b.batRuns === 6
+        ? who + ' clears the rope for six!'
+        : b.batRuns === 4
+          ? 'Four! ' + who + ' finds the boundary.'
+          : b.batRuns === 0
+            ? 'Dot ball from ' + names[b.bowlerId] + '.'
+            : who + ' takes ' + b.batRuns + (b.batRuns === 1 ? ' run.' : ' runs.')
+  if (b.result) return line + ' ' + b.result
+  if (b.inningsEnd) return line + ' Target set at ' + (b.score.runs + 1) + '.'
+  if (b.freeHit) return line + ' Free hit next.'
+  if (b.overEnd) return line + ' ' + b.overRuns + ' from the over.'
+  if (b.target && b.score.legalBalls >= 108)
+    return (
+      line + ' ' + (b.target - b.score.runs) + ' needed from ' + (120 - b.score.legalBalls) + '.'
+    )
+  return line
 }
 export interface Snapshot extends State {
   lastSeq: number

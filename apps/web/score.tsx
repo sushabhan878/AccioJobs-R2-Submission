@@ -4,6 +4,7 @@ import {
   names,
   teams,
   describe,
+  phase,
   overs,
   type Ball,
   type Snapshot,
@@ -25,7 +26,8 @@ export function Hero({ s, status }: { s: Snapshot; status: string }) {
       <div className={c.stadium}>
         <div className={c.meta}>
           <strong>● {status.toUpperCase()}</strong> T20 <i /> Game {s.gameId} <i /> Innings{' '}
-          {s.inningsInGame}
+          {s.inningsInGame} · {phase(a.legalBalls)}
+          {s.freeHit ? ' · Free hit' : ''}
         </div>
         <h1>
           {teams[team]} <em>vs</em> {teams[1 - team]}
@@ -105,9 +107,7 @@ export function Feed({ s }: { s: Snapshot }) {
               <b>
                 {names[b.bowlerId]} <small>to</small> {names[b.strikerId]}
               </b>
-              <p>
-                {b.commentary ?? describe(b)} {!b.commentary && <small>· Pending</small>}
-              </p>
+              <p>{b.commentary ?? describe(b)}</p>
             </div>
           </article>
         </React.Fragment>
