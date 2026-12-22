@@ -7,10 +7,10 @@ import WebSocket from 'ws'
 import { db, connectionString } from '../packages/db/index.ts'
 const schema = 'test_' + Date.now()
 const url = new URL(connectionString)
-url.searchParams.set('options', '-c search_path=' + schema + ',public')
+url.searchParams.set('options', '-c search_path=' + schema)
 const env = {
   ...process.env,
-  OPENROUTER_API_KEY: '',
+  OPENROUTER_API_KEY: 'fixture',
   ORIGIN: 'https://krikbuzz-test.vercel.app',
   DATABASE_URL: url.href,
   PORT: '3981',
@@ -36,7 +36,11 @@ let server: ReturnType<typeof spawn> | undefined
 try {
   execFileSync(process.execPath, [...node, 'packages/db/migrate.ts'], { env })
   execFileSync(process.execPath, [...node, 'tests/quota.ts'], { env })
-  server = spawn(process.execPath, [...node, 'apps/api/index.ts'], { env, stdio: 'inherit' })
+  server = spawn(
+    process.execPath,
+    [...node, '--import', './tests/provider.ts', 'apps/api/index.ts'],
+    { env, stdio: 'inherit' },
+  )
   for (let i = 0; i < 60; i++) {
     if (await fetch(root + '/api/health').catch(() => null)) break
     await sleep(100)
@@ -120,6 +124,47 @@ try {
     (await call(match + '/ask', { question: 'What is the score?' })).data.supported,
     true,
   )
+  assert.equal(
+    (await call(match + '/ask', { question: 'What is the score of another tournament?' })).data
+      .supported,
+    false,
+  )
+  assert.equal((await call(match + '/ask', { question: '  ' })).status, 400)
+  const batter = await call(match + '/ask', { question: 'How many runs did Asha Rao score?' })
+  assert.equal(
+    batter.data.answer,
+    'Asha Rao scored ' +
+      events
+        .filter((b: { strikerId: number }) => b.strikerId === 0)
+        .reduce((sum: number, b: { batRuns: number }) => sum + b.batRuns, 0),
+  )
+  assert.equal(
+    (await call(match + '/ask', { question: 'What is the career score of Asha Rao?' })).data
+      .supported,
+    false,
+  )
+  const post = (text: string) =>
+    fetch(root + match + '/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        'Idempotency-Key': 'message-1',
+      },
+      body: JSON.stringify({ text }),
+    })
+  const replies = await Promise.all(Array.from({ length: 5 }, () => post('Nice six!')))
+  const ids = await Promise.all(
+    replies.map(async (r) => {
+      assert.equal(r.status, 200)
+      return (await r.json()).id
+    }),
+  )
+  assert.equal(new Set(ids).size, 1)
+  assert.equal((await (await post('Nice six!')).json()).id, ids[0])
+  assert.equal((await post('Different body')).status, 409)
+  assert.equal((await call(match + '/chat')).data.messages.length, 1)
+  assert.equal((await pool.query('select count(*)::int n from chat_attempts')).rows[0].n, 2)
   await call('/api/auth/logout', {}, token)
   assert.equal((await call(sim, {}, token)).status, 401)
   await pool.query('update sessions set expires_at=now()')

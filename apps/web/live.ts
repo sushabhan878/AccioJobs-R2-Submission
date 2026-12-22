@@ -1,17 +1,19 @@
 import { useEffect, useReducer, useState } from 'react'
 import { get, set } from 'idb-keyval'
 import { useQueryClient } from '@tanstack/react-query'
-import { initial, type Snapshot, type Ball } from '../../packages/contracts/index.ts'
+import { emptyCard, initial, type Snapshot, type Ball } from '../../packages/contracts/index.ts'
 export const path = '/api/matches/demo'
 const backend = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '')
 let bearer = ''
 export function token(value: string) {
   bearer = value
 }
-export async function api<T = unknown>(url: string, body?: object): Promise<T> {
+export async function api<T = unknown>(url: string, body?: object, requestId?: string): Promise<T> {
+  const session = bearer
   const response = await fetch(backend + url, {
     method: body ? 'POST' : 'GET',
     headers: {
+      ...(requestId ? { 'Idempotency-Key': requestId } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
     },
@@ -19,7 +21,7 @@ export async function api<T = unknown>(url: string, body?: object): Promise<T> {
   })
   const data = await response.json()
   if (!response.ok) {
-    if (response.status === 401 && bearer) {
+    if (response.status === 401 && session && session === bearer) {
       bearer = ''
       window.dispatchEvent(new Event('expired'))
     }
@@ -32,7 +34,19 @@ type Action =
   | Ball
   | { type: 'commentary'; ballSeq: number; commentary: string; revision: number }
 export function reduce(s: Snapshot | undefined, e: Action): Snapshot | undefined {
-  if (e.type === 'snapshot') return !s || e.reset || s.lastSeq <= e.data.lastSeq ? e.data : s
+  if (e.type === 'snapshot') {
+    if (!s || e.reset) return e.data
+    if (s.lastSeq > e.data.lastSeq) return s
+    const recent = new Map(s.balls.map((b) => [b.seq, b]))
+    return {
+      ...e.data,
+      balls: e.data.balls.map((b) => {
+        const old = recent.get(b.seq)
+        return old && (old.revision ?? 0) > (b.revision ?? 0) ? old : b
+      }),
+    }
+  }
+
   if (!s) return
   if (e.type === 'commentary')
     return {
@@ -46,32 +60,50 @@ export function reduce(s: Snapshot | undefined, e: Action): Snapshot | undefined
   if (e.seq !== s.lastSeq + 1) return s
   const next = e.inningsEnd
     ? initial(e.innings + 1, e.target === null ? e.score.runs + 1 : null)
-    : e
+    : {
+        innings: e.innings,
+        gameId: e.gameId,
+        inningsInGame: e.inningsInGame,
+        team: e.team,
+        target: e.target,
+        score: e.score,
+        striker: e.striker,
+        partner: e.partner,
+        freeHit: e.freeHit,
+        extraStreak: e.extraStreak,
+        index: e.overEnd ? 0 : e.index,
+        overRuns: e.overEnd ? 0 : e.overRuns,
+      }
+  const empty = e.inningsEnd ? emptyCard(next.team) : undefined
   return {
     ...s,
     ...next,
-    scorecard: s.scorecard.map((p) =>
-      p.player === e.strikerId
-        ? {
-            ...p,
-            balls: p.balls + Number(e.legal),
-            runs: p.runs + e.batRuns,
-            out: e.wicket,
-            fours: p.fours + Number(e.batRuns === 4),
-            sixes: p.sixes + Number(e.batRuns === 6),
-          }
-        : p,
-    ),
-    bowling: s.bowling.map((p) =>
-      p.player === e.bowlerId
-        ? {
-            ...p,
-            balls: p.balls + Number(e.legal),
-            runs: p.runs + e.batRuns + e.extras,
-            wickets: p.wickets + Number(e.wicket),
-          }
-        : p,
-    ),
+    scorecard:
+      empty?.scorecard ??
+      s.scorecard.map((p) =>
+        p.player === e.strikerId
+          ? {
+              ...p,
+              balls: p.balls + Number(e.legal),
+              runs: p.runs + e.batRuns,
+              out: e.wicket,
+              fours: p.fours + Number(e.batRuns === 4),
+              sixes: p.sixes + Number(e.batRuns === 6),
+            }
+          : p,
+      ),
+    bowling:
+      empty?.bowling ??
+      s.bowling.map((p) =>
+        p.player === e.bowlerId
+          ? {
+              ...p,
+              balls: p.balls + Number(e.legal),
+              runs: p.runs + e.batRuns + e.extras,
+              wickets: p.wickets + Number(e.wicket),
+            }
+          : p,
+      ),
     result: e.result ?? s.result,
     serverTime: e.occurredAt,
     lastSeq: e.seq,
@@ -93,9 +125,9 @@ export function useLive() {
       closed = false,
       cursor = 0,
       generation = 0
-    async function refresh(reset = false) {
+    async function refresh(id: number, reset = false) {
       const data = await api<Snapshot>(path)
-      if (closed) return
+      if (closed || generation !== id) return
       if (reset || data.lastSeq >= cursor) {
         cursor = data.lastSeq
         dispatch({ type: 'snapshot', data, reset })
@@ -116,13 +148,16 @@ export function useLive() {
       ws?.close()
       if (!navigator.onLine) return retry()
       try {
-        if (!cursor || attempt >= 2) await refresh(true)
+        if (!cursor || attempt >= 2) await refresh(id, true)
         if (id !== generation || closed) return
         const socket = (ws = new WebSocket(
           (backend || location.origin).replace(/^http/, 'ws') + '/ws?matchId=demo&since=' + cursor,
         ))
         socket.onclose = () => {
-          if (id === generation) retry()
+          if (id === generation) {
+            generation++
+            retry()
+          }
         }
         socket.onmessage = ({ data }) => {
           if (id !== generation) return
@@ -130,7 +165,7 @@ export function useLive() {
           if (e.type === 'ready') {
             change('Live')
             attempt = 0
-            void refresh().catch(() => {})
+            void refresh(id).catch(() => {})
             void cache.invalidateQueries()
             return
           }
@@ -143,31 +178,36 @@ export function useLive() {
             cursor = e.seq
             dispatch(e)
             if (e.inningsEnd) {
-              void refresh().catch(() => {})
+              void refresh(id).catch(() => {})
               void cache.invalidateQueries()
             }
           } else if (e.type === 'commentary') dispatch(e)
-          else void cache.invalidateQueries()
+          else if (e.type === 'chat') void cache.invalidateQueries({ queryKey: ['chat'] })
+          else if (e.type === 'leaderboard') {
+            void cache.invalidateQueries({ queryKey: ['board'] })
+            void cache.invalidateQueries({ queryKey: ['picks'] })
+          }
         }
       } catch {
-        retry()
+        if (id === generation) retry()
       }
     }
     void get<Snapshot>('demo-v1')
       .then((s) => {
-        if (s && !closed) {
+        if (s && !closed && generation === 0) {
           dispatch({ type: 'snapshot', data: s })
           cursor = s.lastSeq
         }
       })
       .catch(() => {})
       .finally(() => {
-        if (!closed) void connect()
+        if (!closed && generation === 0) void connect()
       })
     window.addEventListener('online', connect)
     window.addEventListener('offline', connect)
     return () => {
       closed = true
+      generation++
       ws?.close()
       clearTimeout(timer)
       window.removeEventListener('online', connect)

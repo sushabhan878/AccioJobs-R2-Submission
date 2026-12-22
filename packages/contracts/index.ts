@@ -109,6 +109,24 @@ export function describe(b: Ball) {
     )
   return line
 }
+export function emptyCard(team: number) {
+  return {
+    scorecard: Array.from({ length: 11 }, (_, i) => ({
+      player: team * 11 + i,
+      runs: 0,
+      balls: 0,
+      fours: 0,
+      sixes: 0,
+      out: false,
+    })),
+    bowling: Array.from({ length: 5 }, (_, i) => ({
+      player: (1 - team) * 11 + 6 + i,
+      balls: 0,
+      runs: 0,
+      wickets: 0,
+    })),
+  }
+}
 export interface Snapshot extends State {
   lastSeq: number
   balls: Ball[]

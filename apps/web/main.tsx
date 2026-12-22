@@ -43,6 +43,7 @@ function App() {
     [answer, show] = useState<{ answer: string; asOfSeq: number }>(),
     [choice, pick] = useState(''),
     [intent, save] = useState('')
+  const requestId = useRef<string | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const target = s?.nextPredictionTarget,
     key = target?.innings + '-' + target?.over
@@ -112,7 +113,9 @@ function App() {
         open('Sign in')
         return
       }
-      await api(path + '/chat', { text: draft })
+      requestId.current ??= crypto.randomUUID()
+      await api(path + '/chat', { text: draft }, requestId.current)
+      requestId.current = null
       write('')
       await chat.refetch()
     })
@@ -224,11 +227,15 @@ function App() {
             Krikbuzz<span>Live</span>
           </a>
           <button
+            disabled={busy || !live}
             onClick={() =>
               name
                 ? run(async () => {
                     await api('/api/auth/logout', {})
                     token('')
+                    requestId.current = null
+                    write('')
+                    pick('')
                     login('')
                     cache.clear()
                   })
@@ -302,7 +309,11 @@ function App() {
                           required
                           maxLength={280}
                           value={draft}
-                          onChange={(e) => write(e.target.value)}
+                          disabled={busy}
+                          onChange={(e) => {
+                            requestId.current = null
+                            write(e.target.value)
+                          }}
                           placeholder="Join the conversation…"
                         />
                         <small>

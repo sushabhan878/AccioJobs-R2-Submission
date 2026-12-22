@@ -4,6 +4,22 @@ import { prediction, buckets, type Bucket } from '../../packages/contracts/index
 import { db, tx, publish } from '../../packages/db/index.ts'
 import { ask, moderate } from '../../packages/ai/index.ts'
 import { user, fail } from './auth.ts'
+const pending = new Map<string, { text: string; result: Promise<unknown> }>()
+async function oncePerMessage(id: string | undefined, text: string, send: () => Promise<unknown>) {
+  if (!id) return send()
+  const existing = pending.get(id)
+  if (existing) {
+    if (existing.text !== text) fail(409, 'KEY_CONFLICT', 'Message key already used.')
+    return existing.result
+  }
+  const result = send()
+  pending.set(id, { text, result })
+  try {
+    return await result
+  } finally {
+    pending.delete(id)
+  }
+}
 const root = '/api/matches/demo/'
 const picks = `select innings,over_no as "over",bucket,points,case when settled_seq is null then 'pending' when points is null then 'void' else 'settled' end status from predictions where match_id='demo' and user_id=$1`
 const messages = `select c.id,c.user_id as "userId",name,match_id as "matchId",body as text,c.created_at as "createdAt" from chat c join users u on c.user_id=u.id where match_id='demo'`
@@ -92,48 +108,63 @@ export function social(app: FastifyInstance) {
       const u = await user(req),
         text = req.body.text.normalize('NFKC').trim(),
         key = req.headers['idempotency-key']
-      if (!text || [...text].length > 280 || (key && (typeof key !== 'string' || key.length > 100)))
-        fail(400, 'INVALID', 'Check message.')
-      const prior = await tx(async (c) => {
-        await c.query('select id from users where id=$1 for update', [u.id])
-        if (key) {
-          const existing = (
-            await c.query(messages + ' and c.user_id=$1 and request_id=$2', [u.id, key])
-          ).rows[0]
-          if (existing) return existing
-        }
-        if (
-          (
-            await c.query(
-              "select 1 from chat_attempts where user_id=$1 and at>clock_timestamp()-interval '10 seconds'",
-              [u.id],
-            )
-          ).rows.length >= 5
-        )
-          fail(429, 'COOLDOWN', 'Wait ten seconds before chatting.')
-        await c.query('insert into chat_attempts(user_id) values($1)', [u.id])
-      })
-      if (prior) return prior
       if (
-        !(await moderate(text).catch(() =>
-          fail(
-            503,
-            'MODERATION_UNAVAILABLE',
-            'Chat moderation is unavailable. Your message was not posted.',
-          ),
-        ))
+        !text ||
+        [...text].length > 280 ||
+        (key !== undefined && (typeof key !== 'string' || !key.trim() || key.length > 100))
       )
-        fail(422, 'BLOCKED', 'Message blocked by moderation.')
-      return tx(async (c) => {
-        const row = (
-          await c.query(
-            "insert into chat(match_id,user_id,body,request_id) values('demo',$1,$2,$3) returning id",
-            [u.id, text, key],
+        fail(400, 'INVALID', 'Check message.')
+      return oncePerMessage(key ? u.id + ':' + key : undefined, text, async () => {
+        const prior = await tx(async (c) => {
+          await c.query('select id from users where id=$1 for update', [u.id])
+          if (key) {
+            const existing = (
+              await c.query(messages + ' and c.user_id=$1 and request_id=$2', [u.id, key])
+            ).rows[0]
+            if (existing && existing.text !== text)
+              fail(409, 'KEY_CONFLICT', 'Message key already used.')
+            if (existing) return existing
+          }
+          if (
+            (
+              await c.query(
+                "select 1 from chat_attempts where user_id=$1 and at>clock_timestamp()-interval '10 seconds'",
+                [u.id],
+              )
+            ).rows.length >= 5
           )
-        ).rows[0]
-        const msg = (await c.query(messages + ' and c.id=$1', [row.id])).rows[0]
-        await publish(c, { type: 'chat', messageId: row.id, ...msg })
-        return msg
+            fail(429, 'COOLDOWN', 'Wait ten seconds before chatting.')
+          await c.query('insert into chat_attempts(user_id) values($1)', [u.id])
+        })
+        if (prior) return prior
+        if (
+          !(await moderate(text).catch(() =>
+            fail(
+              503,
+              'MODERATION_UNAVAILABLE',
+              'Chat moderation is unavailable. Your message was not posted.',
+            ),
+          ))
+        )
+          fail(422, 'BLOCKED', 'Message blocked by moderation.')
+        return tx(async (c) => {
+          const row = (
+            await c.query(
+              "insert into chat(match_id,user_id,body,request_id) values('demo',$1,$2,$3) on conflict(user_id,request_id) do nothing returning id",
+              [u.id, text, key],
+            )
+          ).rows[0]
+          if (!row) {
+            const previous = (
+              await c.query(messages + ' and c.user_id=$1 and request_id=$2', [u.id, key])
+            ).rows[0]
+            if (previous?.text !== text) fail(409, 'KEY_CONFLICT', 'Message key already used.')
+            return previous
+          }
+          const msg = (await c.query(messages + ' and c.id=$1', [row.id])).rows[0]
+          await publish(c, { type: 'chat', messageId: row.id, ...msg })
+          return msg
+        })
       })
     },
   )
@@ -148,6 +179,10 @@ export function social(app: FastifyInstance) {
         ),
       },
     },
-    async (req) => ask(req.body.question.trim()),
+    async (req) => {
+      const q = req.body.question.trim()
+      if (!q) fail(400, 'EMPTY_QUESTION', 'Enter a question.')
+      return ask(q)
+    },
   )
 }

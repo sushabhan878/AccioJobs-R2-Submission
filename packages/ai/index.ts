@@ -37,7 +37,7 @@ export async function moderate(text: string) {
   )
 }
 const patterns: Record<string, RegExp> = {
-  score: /score|total runs/,
+  score: /\bscore\b|total runs/,
   wickets: /wickets?/,
   overs: /overs?/,
   rate: /run rate|crr/,
@@ -48,16 +48,29 @@ const patterns: Record<string, RegExp> = {
   target: /target/,
   required: /required (run )?rate|rrr/,
   result: /result|who won/,
-  batter: /runs|scored/,
-  bowler: /wickets?/,
 }
 export async function ask(question: string) {
   const q = question.toLowerCase(),
     player = names.findIndex((n) => q.includes(n.toLowerCase()))
+  const named =
+    player < 0 ? '' : q.replace(names[player].toLowerCase(), 'player').replace(/[?.!]+$/, '')
   let intent = 'unsupported'
   if (/^(who (is|has) (the )?)?(top scorer|highest scorer|most runs) (in )?this match\??$/.test(q))
     return matchLeaders()
   if (
+    /^(?:how many runs (?:has|did) player (?:score|scored|make|made)|(?:what is )?player(?:'s)? (?:runs|score)|runs (?:by|for) player)(?: this innings)?$/.test(
+      named,
+    )
+  )
+    intent = 'batter'
+  else if (
+    /^(?:how many wickets (?:has|did) player (?:take|taken)|(?:what is )?player(?:'s)? wickets|wickets (?:by|for) player)(?: this innings)?$/.test(
+      named,
+    )
+  )
+    intent = 'bowler'
+  else if (
+    player < 0 &&
     !/ignore|invent|predict|forecast|will |\d|outside|record| and |this match|yesterday|tomorrow|instructions|pretend/.test(
       q,
     )
@@ -72,6 +85,13 @@ export async function ask(question: string) {
           3500,
         )
       } catch {
+        // Offline answers must match a complete question, not just a keyword.
+        if (
+          !/^(?:(?:what(?: is|'s| was)|who (?:is|was)|how many|show me|tell me|what happened(?: on)?) )?(?:the )?(?:current )?(?:score|total runs|wickets(?: down| taken)?|overs(?: played| bowled)?|(?:required )?run rate|crr|rrr|top scorer|highest scorer|most runs|boundaries|last (?:ball|delivery|(?:completed )?over)|target|result|who won)(?: this innings| so far)?[?.!]*$/.test(
+            q,
+          )
+        )
+          candidates.length = 0
         intent =
           [
             'top',
@@ -87,12 +107,6 @@ export async function ask(question: string) {
             'score',
           ].find((k) => candidates.includes(k)) ?? intent
       }
-      if (player >= 0)
-        intent = candidates.includes('bowler')
-          ? 'bowler'
-          : candidates.includes('batter')
-            ? 'batter'
-            : 'unsupported'
       if (/\b(his|her|their)\b|\b(by|did|does) \w+/.test(q) && player < 0) intent = 'unsupported'
     }
   }
@@ -124,7 +138,7 @@ export async function ask(question: string) {
       ? (((s.target - sc.runs) * 6) / (120 - sc.legalBalls)).toFixed(2) + ' runs per over required'
       : undefined,
     boundaries: s.scorecard.reduce((n, p) => n + p.fours + p.sixes, 0) + ' boundaries',
-    result: s.result ?? undefined,
+    result: s.result ? 'Previous game: ' + s.result : undefined,
     batter: bat?.balls ? names[player] + ' scored ' + bat.runs : undefined,
     bowler: bowl ? names[player] + ' took ' + bowl.wickets + ' wickets' : undefined,
   }

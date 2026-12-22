@@ -5,7 +5,7 @@ const url = process.env.BASE_URL ?? 'http://127.0.0.1:3000',
   match = url + '/api/matches/demo'
 const since = (await (await fetch(match)).json()).lastSeq
 const start = Date.now(),
-  delay: number[] = [],
+  timings: { seq: number; ms: number }[] = [],
   received: number[][] = [],
   clients: WebSocket[] = []
 let failed = false
@@ -18,19 +18,26 @@ await Promise.all(
         clients.push(socket)
         received[i] = []
         let live = false
+        const timer = setTimeout(() => {
+          socket.terminate()
+          reject(Error('Socket readiness timeout'))
+        }, 90000)
         socket.on('error', reject)
         socket.on('close', () => {
+          clearTimeout(timer)
           failed = true
+          if (!live) reject(Error('Disconnected before ready'))
         })
         socket.on('message', (raw) => {
           const e = JSON.parse(String(raw))
           if (e.type === 'ready') {
+            clearTimeout(timer)
             live = true
             resolve()
           }
           if (e.type === 'ball') {
             received[i].push(e.seq)
-            if (live) delay.push(Date.now() - Date.parse(e.occurredAt))
+            if (live) timings.push({ seq: e.seq, ms: Date.now() - Date.parse(e.occurredAt) })
           }
         })
       }),
@@ -41,9 +48,12 @@ const { balls } = await (await fetch(match + '/balls?since=' + since)).json()
 await new Promise((r) => setTimeout(r, 1000))
 assert(!failed)
 clients.forEach((c) => c.close())
-for (const list of received)
+const end = balls.at(-1)?.seq ?? since
+const delay = timings.filter((t) => t.seq <= end).map((t) => t.ms)
+const measured = received.map((list) => list.filter((seq) => seq <= end))
+for (const list of measured)
   assert.deepEqual(
-    list.slice(0, balls.length),
+    list,
     balls.map((b: { seq: number }) => b.seq),
   )
 delay.sort((a, b) => a - b)
@@ -69,5 +79,8 @@ const report = {
   maxGap,
 }
 console.log(report)
-await writeFile('docs/load-' + start + '.json', JSON.stringify({ report, delay, received }))
-assert(balls.length && report.misses === 0 && maxGap <= 3000)
+await writeFile(
+  'docs/load-' + start + '.json',
+  JSON.stringify({ report, delay, received: measured }),
+)
+assert(balls.length >= 2 && delay.length > 0 && report.misses === 0 && maxGap <= 3000)
