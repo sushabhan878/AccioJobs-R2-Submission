@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    plan: free
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false
+    startCommand: node infra/render.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: ORIGIN
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: z-ai/glm-5.3:free
+      - key: AI_COMMENTARY
+        value: "off"

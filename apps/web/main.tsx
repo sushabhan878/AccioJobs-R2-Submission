@@ -305,7 +305,10 @@ function App() {
                           onChange={(e) => write(e.target.value)}
                           placeholder="Join the conversation…"
                         />
-                        <small>{draft.length}/280</small>
+                        <small>
+                          {draft.length}/280 · Messages may be sent to OpenRouter for moderation.
+                          Avoid personal details.
+                        </small>
                         <button className={c.primary} disabled={busy || !live || !!cooldown}>
                           <Send />
                           {cooldown
@@ -385,6 +388,8 @@ function App() {
                 ),
               )}
               <label>
+                <small>Questions may be processed by OpenRouter. Avoid personal details.</small>
+                <br />
                 Question
                 <input
                   required
@@ -421,4 +426,3 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </QueryClientProvider>,
 )
-

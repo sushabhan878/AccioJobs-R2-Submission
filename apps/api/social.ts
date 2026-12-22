@@ -114,7 +114,16 @@ export function social(app: FastifyInstance) {
         await c.query('insert into chat_attempts(user_id) values($1)', [u.id])
       })
       if (prior) return prior
-      if (!(await moderate(text))) fail(422, 'BLOCKED', 'Message blocked by moderation.')
+      if (
+        !(await moderate(text).catch(() =>
+          fail(
+            503,
+            'MODERATION_UNAVAILABLE',
+            'Chat moderation is unavailable. Your message was not posted.',
+          ),
+        ))
+      )
+        fail(422, 'BLOCKED', 'Message blocked by moderation.')
       return tx(async (c) => {
         const row = (
           await c.query(

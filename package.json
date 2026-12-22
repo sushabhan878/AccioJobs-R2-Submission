@@ -5,10 +5,10 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "concurrently -k \"pnpm api\" \"pnpm worker\" \"vite apps/web\"",
-    "api": "tsx apps/api/index.ts",
-    "worker": "tsx apps/worker/index.ts",
+    "api": "node --env-file-if-exists=.env --import tsx apps/api/index.ts",
+    "worker": "node --env-file-if-exists=.env --import tsx apps/worker/index.ts",
     "local": "tsx infra/local.ts",
-    "migrate": "tsx packages/db/migrate.ts",
+    "migrate": "node --env-file-if-exists=.env --import tsx packages/db/migrate.ts",
     "build": "vite build apps/web",
     "test": "vitest run",
     "check": "tsc --noEmit",
@@ -17,8 +17,10 @@
     "integration": "tsx tests/integration.ts",
     "browser": "tsx tests/browser.ts",
     "offline": "tsx tests/offline.ts",
-    "admin": "tsx infra/admin.ts",
-    "model": "tsx tests/model.ts"
+    "admin": "node --env-file-if-exists=.env --import tsx infra/admin.ts",
+    "simulate": "tsx tests/simulate.ts",
+    "model": "node --env-file-if-exists=.env --import tsx tests/model.ts",
+    "start": "node --env-file-if-exists=.env infra/render.mjs"
   },
   "dependencies": {
     "@fastify/rate-limit": "11.3.1",
@@ -57,5 +59,8 @@
     "vite": "8.4.5",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

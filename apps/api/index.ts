@@ -27,33 +27,45 @@ app.addHook('onClose', async () => {
 })
 app.addHook('onRequest', async (req, res) => {
   res.header('Cache-Control', 'no-store')
-  if (req.headers.origin && req.headers.origin !== (process.env.ORIGIN ?? 'http://localhost:5174'))
+  const origin = req.headers.origin
+  if (origin && origin !== (process.env.ORIGIN || 'http://localhost:5174'))
     fail(403, 'ORIGIN', 'Untrusted origin.')
+  if (origin) {
+    res.header('Vary', 'Origin').header('Access-Control-Allow-Origin', origin)
+    if (req.method === 'OPTIONS')
+      return res
+        .header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        .header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
+        .header('Access-Control-Max-Age', '600')
+        .code(204)
+        .send()
+  }
 })
 app.setErrorHandler((error, req, res) => {
   const err = error as Error & { code?: string; statusCode?: number }
   const status = err.code === '23505' ? 409 : (err.statusCode ?? 503)
   if (status === 429) res.header('Retry-After', 10)
   if (status >= 500) app.log.error({ request: req.id, code: err.code }, 'Dependency failed')
-  res
-    .code(status)
-    .send({
-      error: {
-        code:
-          status === 409 && err.code === '23505'
-            ? 'DUPLICATE'
-            : status === 503
-              ? 'UNAVAILABLE'
-              : (err.code ?? 'INVALID'),
-        message:
-          status === 503
+  res.code(status).send({
+    error: {
+      code:
+        status === 409 && err.code === '23505'
+          ? 'DUPLICATE'
+          : status === 503
+            ? 'UNAVAILABLE'
+            : (err.code ?? 'INVALID'),
+      message:
+        err.code === 'MODERATION_UNAVAILABLE'
+          ? err.message
+          : status === 503
             ? 'Service unavailable. Please retry.'
             : err.code === '23505'
               ? 'Already registered or submitted.'
               : err.message,
-      },
-    })
+    },
+  })
 })
+app.options('/api/*', async (_, reply) => reply.code(204).send())
 app.setNotFoundHandler((_, res) =>
   res.code(404).send({ error: { code: 'NOT_FOUND', message: 'Match or route unavailable.' } }),
 )
@@ -64,13 +76,11 @@ app.get('/api/ready', async (_, res) => {
       "select next_due_at>now()-interval '4 seconds' fresh,(select count(*)::int from ai_jobs) backlog from matches where id='demo'",
     )
   ).rows[0]
-  return res
-    .code(fresh ? 200 : 503)
-    .send({
-      status: fresh ? 'ok' : 'stale',
-      backlog,
-      ai: (await available().catch(() => false)) && backlog < 5 ? 'ok' : 'degraded',
-    })
+  return res.code(fresh ? 200 : 503).send({
+    status: fresh ? 'ok' : 'stale',
+    backlog,
+    ai: (await available().catch(() => false)) && backlog < 5 ? 'configured' : 'fallback',
+  })
 })
 app.get('/api/openapi.json', async () => app.swagger())
 auth(app)

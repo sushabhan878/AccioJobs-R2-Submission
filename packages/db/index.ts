@@ -2,9 +2,9 @@ import pg from 'pg'
 import { advance, bucket, points } from '../cricket/index.ts'
 import { buckets, type State, type Ball } from '../contracts/index.ts'
 import { draw } from '../cricket/index.ts'
-export const connectionString =
-  process.env.DATABASE_URL ?? 'postgres://postgres:kriklocal@127.0.0.1:55432/postgres'
-export const db = new pg.Pool({ connectionString, max: 12, connectionTimeoutMillis: 3000 })
+import { databaseURL } from './connection.ts'
+export const connectionString = databaseURL()
+export const db = new pg.Pool({ connectionString, max: 6, connectionTimeoutMillis: 12000 })
 db.on('error', () => console.error('Database connection interrupted'))
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>, read = false) {
   const c = await db.connect()
@@ -51,7 +51,12 @@ export async function tick(actor?: string) {
           [next, rng, b.seq, now, b.result],
         )
       ).rows[0].next_due_at
-      await c.query("insert into ai_jobs(match_id,seq) values('demo',$1)", [b.seq])
+      if (
+        process.env.OPENROUTER_API_KEY?.trim() &&
+        process.env.AI_COMMENTARY === 'wickets' &&
+        b.wicket
+      )
+        await c.query("insert into ai_jobs(match_id,seq) values('demo',$1)", [b.seq])
       await publish(c, b)
       if (b.overEnd) {
         const awards = buckets.map((x) => points(bucket(b.overRuns), x))
@@ -71,7 +76,12 @@ on conflict(match_id,game_id,user_id) do update set points=standings.points+excl
         await publish(c, { type: 'innings_end', innings: b.innings, finalSeq: b.seq })
       }
     }
-    const status = { status: 'running', advanced, nextDueAt }
+    const status = {
+      status: 'running',
+      advanced,
+      nextDueAt,
+      waitMs: Math.max(0, nextDueAt.getTime() - now.getTime()),
+    }
     if (actor)
       await c.query("insert into audit(actor,action,outcome) values($1,'simulate',$2)", [
         actor,

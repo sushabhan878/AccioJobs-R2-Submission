@@ -3,12 +3,13 @@ import { get, set } from 'idb-keyval'
 import { useQueryClient } from '@tanstack/react-query'
 import { initial, type Snapshot, type Ball } from '../../packages/contracts/index.ts'
 export const path = '/api/matches/demo'
+const backend = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '')
 let bearer = ''
 export function token(value: string) {
   bearer = value
 }
 export async function api<T = unknown>(url: string, body?: object): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(backend + url, {
     method: body ? 'POST' : 'GET',
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -118,7 +119,7 @@ export function useLive() {
         if (!cursor || attempt >= 2) await refresh(true)
         if (id !== generation || closed) return
         const socket = (ws = new WebSocket(
-          location.origin.replace(/^http/, 'ws') + '/ws?matchId=demo&since=' + cursor,
+          (backend || location.origin).replace(/^http/, 'ws') + '/ws?matchId=demo&since=' + cursor,
         ))
         socket.onclose = () => {
           if (id === generation) retry()

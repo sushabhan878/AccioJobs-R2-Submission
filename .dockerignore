@@ -6,3 +6,4 @@
 .env
 docs
 test-results
+.env.*

@@ -1,7 +1,9 @@
 import { db, tx, publish, tick } from '../../packages/db/index.ts'
 import { listen } from '../../packages/db/listen.ts'
 import { publisher } from '../../packages/db/bus.ts'
-import { comment, digest } from '../../packages/ai/index.ts'
+import { model } from '../../packages/ai/openrouter.ts'
+import { describe } from '../../packages/contracts/index.ts'
+import { comment } from '../../packages/ai/index.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 let running = true
 function loop(task: () => Promise<unknown>, delay: number) {
@@ -55,13 +57,17 @@ async function annotate() {
     const b = (
       await db.query("select event from balls where match_id='demo' and seq=$1", [job.seq])
     ).rows[0].event
-    const line = await comment(b)
+    const generated =
+      process.env.AI_COMMENTARY === 'wickets' && b.wicket
+        ? await comment(b).catch(() => null)
+        : null
+    const line = generated ?? describe(b)
     await tx(async (c) => {
       if (
         (
           await c.query(
-            "insert into commentary(match_id,seq,line,model) values('demo',$1,$2,$3) on conflict do nothing",
-            [job.seq, line, digest],
+            "insert into commentary(match_id,seq,line,model,source) values('demo',$1,$2,$3,$4) on conflict do nothing",
+            [job.seq, line, generated ? model : null, generated ? 'ai' : 'factual'],
           )
         ).rowCount
       )
@@ -75,12 +81,20 @@ async function annotate() {
     )
   }
 }
-const sender = loop(relay, 100),
+// Schedule a single due-time check, keeping the database row lock authoritative.
+let nextCheck = 0
+async function simulate() {
+  if (performance.now() < nextCheck) return
+  const started = performance.now()
+  const { waitMs } = await tick()
+  nextCheck = started + waitMs
+}
+const sender = loop(relay, 500),
   stop = listen('wake', sender.run)
 const loops = [
   sender,
-  loop(tick, 50),
-  loop(annotate, 150),
+  loop(simulate, 50),
+  loop(annotate, 2500),
   loop(async function cleanup() {
     await db.query(
       "delete from auth_attempts where at<now()-interval '1 hour';delete from chat_attempts where at<now()-interval '1 hour';delete from outbox where published_at<now()-interval '24 hours';delete from chat where created_at<now()-interval '30 days'",
