@@ -13,7 +13,12 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "lint": "eslint apps packages tests infra",
-    "load": "tsx tests/load/run.ts"
+    "load": "tsx tests/load/run.ts",
+    "integration": "tsx tests/integration.ts",
+    "browser": "tsx tests/browser.ts",
+    "offline": "tsx tests/offline.ts",
+    "admin": "tsx infra/admin.ts",
+    "model": "tsx tests/model.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "11.3.1",

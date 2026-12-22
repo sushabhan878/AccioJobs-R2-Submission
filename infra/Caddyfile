@@ -1,0 +1,17 @@
+{$DOMAIN} {
+  encode zstd gzip
+  header {
+    Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+  }
+  @backend path /api/* /ws
+  handle @backend {
+    reverse_proxy {$UPSTREAMS:api:3000}
+  }
+  handle {
+    root * /srv/web
+    try_files {path} /index.html
+    file_server
+  }
+}

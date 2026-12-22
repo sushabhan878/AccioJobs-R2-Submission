@@ -1,0 +1,8 @@
+.git
+.pgdata
+**/node_modules
+**/dist
+*.log
+.env
+docs
+test-results
