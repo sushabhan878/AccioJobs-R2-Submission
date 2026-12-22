@@ -1,0 +1,21 @@
+create table users(id uuid primary key default gen_random_uuid(),email text unique not null,name text not null,password_hash text not null,role text default 'fan' check(role in ('fan','admin')),created_at timestamptz default now());
+create table sessions(token_hash text primary key,user_id uuid references users not null,expires_at timestamptz not null,revoked_at timestamptz);
+create table matches(id text primary key,last_seq bigint default 0, state jsonb not null,rng bigint default 42,next_due_at timestamptz default now(),result text);
+create table innings(match_id text references matches,innings int,game_id int,state jsonb not null,final_seq bigint,primary key(match_id,innings));
+create table balls(match_id text,seq bigint check(seq>0),innings int,over_no int check(over_no between 1 and 20),event jsonb not null,primary key(match_id,seq),foreign key(match_id,innings) references innings);
+create index on balls(match_id,innings,over_no,seq);
+create type bucket as enum ('0-5','6-10','11+');
+create table predictions(match_id text,innings int,over_no int check(over_no between 1 and 20),user_id uuid references users,bucket bucket not null,placed_at timestamptz default clock_timestamp(),points int check(points in(0,3,10)),settled_seq bigint,primary key(match_id,innings,over_no,user_id),foreign key(match_id,innings) references innings);
+create table standings(match_id text references matches,game_id int,user_id uuid references users,points int,hits int,settled int,primary key(match_id,game_id,user_id));
+create index on standings(match_id,game_id,points desc,hits desc,user_id);
+create table chat_attempts(user_id uuid references users,at timestamptz default clock_timestamp());
+create index on chat_attempts(user_id,at);
+create table chat(id bigint generated always as identity primary key,match_id text references matches,user_id uuid references users,body text not null,created_at timestamptz default clock_timestamp(),request_id text,unique(user_id,request_id));
+create index on chat(match_id,id);
+create table ai_jobs(match_id text,seq bigint,attempts int default 0,due timestamptz default now(),primary key(match_id,seq),foreign key(match_id,seq) references balls);
+create index on ai_jobs(due);
+create table commentary(match_id text,seq bigint,line text,revision int default 1,model text,primary key(match_id,seq),foreign key(match_id,seq) references balls);
+create table outbox(id bigint generated always as identity primary key,payload jsonb not null,created_at timestamptz default clock_timestamp(),published_at timestamptz);
+create index on outbox(id) where published_at is null;
+create table audit(actor uuid references users,action text,at timestamptz default now(),outcome jsonb);
+

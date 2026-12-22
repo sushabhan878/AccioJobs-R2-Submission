@@ -1,0 +1,5 @@
+{
+  "name": "@krik/db",
+  "type": "module",
+  "private": true
+}
