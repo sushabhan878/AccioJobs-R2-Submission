@@ -1,5 +1,6 @@
+import { Analyst } from './Analyst'
 import { Hero, Feed, Card } from './score'
-import type { Auth, Board, ChatMessage, Pick, Answer } from '../../packages/contracts/social.ts'
+import type { Auth, Board, ChatMessage, Pick } from '../../packages/contracts/social.ts'
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -14,7 +15,6 @@ import {
   X,
   LockKeyhole,
   Send,
-  ChevronRight,
 } from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
 import { api, token, useLive, path } from './live'
@@ -39,8 +39,7 @@ function App() {
     [error, warn] = useState(''),
     [busy, wait] = useState(false),
     [draft, write] = useState(''),
-    [question, ask] = useState(''),
-    [answer, show] = useState<{ answer: string; asOfSeq: number }>(),
+    [analyst, setAnalyst] = useState(false),
     [choice, pick] = useState(''),
     [intent, save] = useState('')
   const requestId = useRef<string | null>(null)
@@ -105,10 +104,7 @@ function App() {
         open('')
         return
       }
-      if (modal) {
-        show(await api<Answer>(path + '/ask', { question }))
-        return
-      }
+
       if (!name) {
         open('Sign in')
         return
@@ -351,76 +347,49 @@ function App() {
                 {leaders}
               </aside>
             </div>
-            <button className={c.ask} disabled={!live} onClick={() => open('Ask the match')}>
+            <button className={c.ask} onClick={() => setAnalyst(true)}>
               <Sparkles />
-              Ask the match
+              Ask Krikbuzz
             </button>
           </>
         )}
       </main>
+      <Analyst
+        open={analyst}
+        close={() => setAnalyst(false)}
+        live={live}
+        score={s ? s.score.runs + '/' + s.score.wickets + ' · ' + s.score.overs + ' ov' : ''}
+      />
       <dialog ref={dialog} onCancel={() => open('')} aria-label={modal}>
         <button className={c.close} aria-label="Close" onClick={() => open('')}>
           <X />
         </button>
         <h2>{modal}</h2>
         <form onSubmit={submit}>
-          {auth ? (
-            <>
-              {modal === 'Create account' && (
-                <label>
-                  Display name
-                  <input required name="name" minLength={2} maxLength={40} />
-                </label>
-              )}
-              <label>
-                Email
-                <input name="email" type="email" required />
-              </label>
-              <label>
-                Password
-                <input
-                  name="password"
-                  type="password"
-                  required
-                  minLength={12}
-                  maxLength={128}
-                  placeholder="At least 12 characters"
-                />
-              </label>
-            </>
-          ) : (
-            <>
-              {['Who is the top scorer?', 'What is the run rate?', 'What happened last ball?'].map(
-                (q) => (
-                  <button type="button" key={q} onClick={() => ask(q)}>
-                    {q}
-                    <ChevronRight />
-                  </button>
-                ),
-              )}
-              <label>
-                <small>Questions may be processed by OpenRouter. Avoid personal details.</small>
-                <br />
-                Question
-                <input
-                  required
-                  maxLength={300}
-                  value={question}
-                  onChange={(e) => ask(e.target.value)}
-                />
-              </label>
-              {answer && (
-                <p>
-                  {answer.answer}
-                  <br />
-                  <small>Through ball #{answer.asOfSeq}</small>
-                </p>
-              )}
-            </>
+          {modal === 'Create account' && (
+            <label>
+              Display name
+              <input required name="name" minLength={2} maxLength={40} />
+            </label>
           )}
+          <label>
+            Email
+            <input name="email" type="email" required />
+          </label>
+          <label>
+            Password
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={12}
+              maxLength={128}
+              placeholder="At least 12 characters"
+            />
+          </label>
           {error && <p role="alert">{error}</p>}
           <button disabled={busy || !live} className={c.primary}>
-            {busy ? 'Please wait…' : auth ? modal : 'Ask'}
+            {busy ? 'Please wait…' : modal}
           </button>
         </form>
         {auth && (

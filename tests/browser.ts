@@ -23,10 +23,22 @@ try {
   await page.getByText('Chat', { exact: true }).click()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Ask the match' }).click()
+  await page.getByRole('button', { name: 'Ask Krikbuzz' }).click()
   await page.getByText('Who is the top scorer?').click()
   await page.getByRole('button', { name: 'Ask', exact: true }).click()
   await page.getByText(/Through ball/).waitFor()
+  for (const [question, expected] of [
+    ['How does a free hit work?', /a no-ball gives/i],
+    ['Who will win tomorrow?', /can’t verify/],
+    ['What is the capital of France?', /outside my topic/],
+  ] as const) {
+    await page.getByLabel('Question', { exact: true }).fill(question)
+    await page.getByLabel('Question', { exact: true }).press('Enter')
+    await page.getByText(expected).waitFor()
+  }
+  await page.getByText(/Through ball/).waitFor()
+  await page.getByRole('button', { name: 'Clear conversation' }).click()
+  await page.getByText('Who is the top scorer?').waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Live', exact: true }).click()
   const results = await new AxeBuilder({ page }).analyze()

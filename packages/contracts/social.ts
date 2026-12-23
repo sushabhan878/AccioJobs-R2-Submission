@@ -29,6 +29,7 @@ export interface Auth {
   user: { name: string; id: string; role: 'admin' | 'fan' }
 }
 export interface Answer {
+  evidence?: { stat: string }
   answer: string
   asOfSeq: number
   supported: boolean

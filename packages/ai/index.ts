@@ -1,3 +1,4 @@
+import { guide, lesson, normalize, unsure } from './guide.ts'
 import { names, describe, teams, type Ball } from '../contracts/index.ts'
 import { matchLeaders } from '../db/stats.ts'
 import { snapshot } from '../db/index.ts'
@@ -50,7 +51,15 @@ const patterns: Record<string, RegExp> = {
   result: /result|who won/,
 }
 export async function ask(question: string) {
-  const q = question.toLowerCase(),
+  const q = normalize(question)
+      .replace(/^(?:can|could|would) you (?:please )?(?:tell me |give me |show me )?/, '')
+      .replace(/^(?:please |tell me |show me )/, '')
+      .replace(/(?: right now| please| now)+$/, '')
+      .replace(/^(the )?latest score$/, 'score')
+      .replace(
+        /^(?:what is )?(?:the )?(?:live |current )?score(?: of this match| in this match)?$/,
+        'score',
+      ),
     player = names.findIndex((n) => q.includes(n.toLowerCase()))
   const named =
     player < 0 ? '' : q.replace(names[player].toLowerCase(), 'player').replace(/[?.!]+$/, '')
@@ -77,36 +86,26 @@ export async function ask(question: string) {
   ) {
     const candidates = Object.keys(patterns).filter((k) => patterns[k].test(q))
     if (candidates.length) {
-      try {
-        intent = await choose(
-          'Identify one cricket statistic requested. Use unsupported for unrelated or ambiguous requests.',
-          question,
-          [...candidates, 'unsupported'],
-          3500,
+      if (
+        !/^(?:(?:what(?: is|'s| was)|who (?:is|was)|how many|show me|tell me|what happened(?: on)?) )?(?:the )?(?:current )?(?:score|total runs|wickets(?: down| taken)?|overs(?: played| bowled)?|(?:required )?run rate|crr|rrr|top scorer|highest scorer|most runs|boundaries|last (?:ball|delivery|(?:completed )?over)|target|result|who won)(?: this innings| so far)?[?.!]*$/.test(
+          q,
         )
-      } catch {
-        // Offline answers must match a complete question, not just a keyword.
-        if (
-          !/^(?:(?:what(?: is|'s| was)|who (?:is|was)|how many|show me|tell me|what happened(?: on)?) )?(?:the )?(?:current )?(?:score|total runs|wickets(?: down| taken)?|overs(?: played| bowled)?|(?:required )?run rate|crr|rrr|top scorer|highest scorer|most runs|boundaries|last (?:ball|delivery|(?:completed )?over)|target|result|who won)(?: this innings| so far)?[?.!]*$/.test(
-            q,
-          )
-        )
-          candidates.length = 0
-        intent =
-          [
-            'top',
-            'required',
-            'previous',
-            'last',
-            'target',
-            'result',
-            'boundaries',
-            'rate',
-            'wickets',
-            'overs',
-            'score',
-          ].find((k) => candidates.includes(k)) ?? intent
-      }
+      )
+        candidates.length = 0
+      intent =
+        [
+          'top',
+          'required',
+          'previous',
+          'last',
+          'target',
+          'result',
+          'boundaries',
+          'rate',
+          'wickets',
+          'overs',
+          'score',
+        ].find((k) => candidates.includes(k)) ?? intent
       if (/\b(his|her|their)\b|\b(by|did|does) \w+/.test(q) && player < 0) intent = 'unsupported'
     }
   }
@@ -142,12 +141,26 @@ export async function ask(question: string) {
     batter: bat?.balls ? names[player] + ' scored ' + bat.runs : undefined,
     bowler: bowl ? names[player] + ' took ' + bowl.wickets + ' wickets' : undefined,
   }
-  const answer = answers[intent]
+  const rule = /^(?:what is the run rate|run rate)$/.test(q) ? undefined : lesson(question)
+  if (rule) intent = 'guide'
+  const answer = rule ?? answers[intent]
+  const fallback = answer
+    ? undefined
+    : intent !== 'unsupported'
+      ? { answer: unsure, stat: 'unknown', supported: false }
+      : await guide(
+          question,
+          player >= 0 ||
+            /\b(this (?:match|game|innings)|simulated|valley vipers|coastal falcons|last ball)\b/.test(
+              q,
+            ),
+        )
+  const stat = fallback?.stat ?? intent
   return {
-    answer: answer ?? 'I can’t answer that from the recorded match data.',
-    supported: !!answer,
+    answer: answer ?? fallback!.answer,
+    supported: !!answer || !!fallback?.supported,
     asOfSeq: s.lastSeq,
     innings: s.innings,
-    evidence: { matchId: 'demo', throughSeq: s.lastSeq, stat: intent },
+    evidence: { matchId: 'demo', throughSeq: s.lastSeq, stat },
   }
 }
