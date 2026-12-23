@@ -7,7 +7,18 @@ try {
   const page = await context.newPage()
   page.on('pageerror', (e) => console.error(e.message))
   page.setDefaultTimeout(8000)
+  if (process.env.SLOW_START) {
+    await page.route(
+      '**/api/matches/demo',
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 5500))
+        await route.continue()
+      },
+      { times: 1 },
+    )
+  }
   await page.goto((process.env.WEB_URL ?? 'http://localhost:5174') + '/matches/demo')
+  if (process.env.SLOW_START) await page.getByText(/server may be waking/).waitFor()
   await page.locator('main').getByText('● LIVE').waitFor()
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })

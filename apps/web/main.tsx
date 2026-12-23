@@ -23,6 +23,30 @@ import c from './match.module.css'
 const cache = new QueryClient()
 const tabs = ['Live', 'Scorecard', 'Predict', 'Chat']
 const icons = [Radio, ChartNoAxesColumn, Target, MessagesSquare]
+function MatchStartup({ status }: { status: string }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 5000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const offline = status === 'Offline'
+  return (
+    <section className={c.box}>
+      <h2>
+        <Radio />
+        {offline ? 'You’re offline' : 'Connecting to the match…'}
+      </h2>
+      <p role="status">
+        {offline
+          ? 'Reconnect to the internet to load the score. We’ll retry automatically.'
+          : slow
+            ? 'The demo server may be waking up. This can take about a minute. The score will appear automatically.'
+            : 'Loading the latest score and ball-by-ball updates.'}
+      </p>
+      {(slow || offline) && <button onClick={() => location.reload()}>Retry</button>}
+    </section>
+  )
+}
 function App() {
   const { state: s, status } = useLive(),
     live = status === 'Live'
@@ -248,9 +272,7 @@ function App() {
           <Radio /> Simulated live match
         </div>
         {!s ? (
-          <section className={c.box}>
-            {status}… <button onClick={() => location.reload()}>Retry</button>
-          </section>
+          <MatchStartup status={status} />
         ) : (
           <>
             {!live && (
@@ -387,7 +409,7 @@ function App() {
               placeholder="At least 12 characters"
             />
           </label>
-          {error && <p role="alert">{error}</p>}
+          {error && auth && <p role="alert">{error}</p>}
           <button disabled={busy || !live} className={c.primary}>
             {busy ? 'Please wait…' : modal}
           </button>

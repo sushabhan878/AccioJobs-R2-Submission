@@ -1,6 +1,17 @@
 # Krikbuzz Live
 
-A fictional T20 match with a public score, resumable delivery stream, next-over predictions, moderated chat and local commentary. This is a local development milestone against [the product brief](Krikbuzz-Live-PRD.md). Public release is pending.
+[Open the live demo](https://krikbuzz-live-pearl.vercel.app/matches/demo) · [API readiness](https://krikbuzz-api-yh8o.onrender.com/api/ready) · [OpenAPI](https://krikbuzz-api-yh8o.onrender.com/api/openapi.json) · [Verification runs](https://github.com/sushabhan878/AccioJobs-R2-Submission/actions/workflows/ci.yml)
+
+Krikbuzz Live simulates a fictional T20 match. Watch each delivery, ask cricket questions, predict the next over and follow the leaderboard. The free backend can take about a minute to wake up after an idle period. Leave the page open while it connects.
+
+## Try the demo
+
+1. Watch the **Live** score and open **Scorecard** to check the batting and bowling figures. No account is needed.
+2. Open **Ask Krikbuzz**. Try “Who is the top scorer?”, “How does a free hit work?” and “Who captained India in the 1983 Cricket World Cup?” The assistant labels match data, built-in explanations and AI answers separately. It declines unrelated questions and unsupported predictions.
+3. To try **Predict**, create a test account and choose a run range before the next over starts. Confirm the pick and watch the result after six legal deliveries. Sign in again after a refresh.
+4. **Chat** requires sign-in and moderation. Messages that pass moderation are public. Use test data and avoid personal information.
+
+General cricket questions use OpenRouter's free router. AI answers can be inaccurate. Questions are handled individually even though the conversation remains visible until cleared or reloaded. Free provider capacity is shared across questions, chat moderation and optional wicket commentary. If inference is unavailable, the score and built-in explanations still work and unmoderated messages stay unpublished.
 
 [Deployment guide for Vercel, Render, Neon and OpenRouter](docs/deployment.md). This configuration supersedes the original local-model and same-origin hosting assumptions in the PRD. The free tier uses factual commentary by default and keeps the fictional T20 simulation.
 
@@ -92,4 +103,4 @@ Integration creates and drops its own unique schema and starts an isolated API. 
 
 ## Release status
 
-See [operations](docs/operations.md). The full acceptance matrix in the PRD remains the release gate. Open work includes public HTTPS/WSS and ARM64 tests, ten-minute public load and failure injection, full AI quality and throughput suites, wider accessibility checks, backup drills, multi-gateway verification, expanded metrics and OpenAPI response schemas. The current application serves one match. The live feed retains the latest 30 deliveries in the UI. AI questions cover a limited set of English patterns. A failed optional AI commentary job retains the factual delivery description. Highlight summaries, voice, push and the final standings link are pending. No public deployment or high availability is claimed.
+This is a single-match evaluation deployment. See [operations](docs/operations.md) and the [project acceptance matrix](Krikbuzz-Live-PRD.md). The live feed displays the latest 30 deliveries. Exact match queries support a limited set of English patterns. Failed commentary jobs retain factual descriptions. The free deployment has no high availability guarantee. Full AI quality and throughput tests, failure injection, backup drills, screen-reader testing, ARM64 and multi-gateway validation remain outstanding. Highlight summaries, voice, push and the final standings link are pending.
