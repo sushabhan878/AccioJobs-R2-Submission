@@ -9,7 +9,7 @@ vi.mock('../db/index.ts', () => ({
     team: 0,
     lastSeq: 74,
     balls: [],
-    scorecard: [],
+    scorecard: [{ player: 0, runs: 45, balls: 33, fours: 4, sixes: 1 }],
     bowling: [],
   }),
 }))
@@ -19,6 +19,8 @@ it('uses verified match data and local definitions before the provider', async (
   )
   expect((await ask('How does a free hit work?')).answer).toContain('no-ball')
   expect((await ask('What is LBW?')).answer).toContain('leg before wicket')
+  expect((await ask('Give me the score')).answer).toContain('85/3')
+  expect((await ask('Who has the most runs?')).answer).toContain('Asha Rao on 45')
   expect(cricketReply).not.toHaveBeenCalled()
 })
 it('separates unrelated topics, unavailable facts and general knowledge', async () => {

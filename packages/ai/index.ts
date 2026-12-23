@@ -54,7 +54,9 @@ const patterns: Record<string, RegExp> = {
 export async function ask(question: string) {
   const q = normalize(question)
       .replace(/^(?:can|could|would) you (?:please )?(?:tell me |give me |show me )?/, '')
-      .replace(/^(?:please |tell me |show me )/, '')
+      .replace(/^please /, '')
+      .replace(/^(?:tell me |show me |give me )/, '')
+      .replace(/^who has (?:the )?most runs( this innings| so far)?$/, 'most runs$1')
       .replace(/(?: right now| please| now)+$/, '')
       .replace(/^(the )?latest score$/, 'score')
       .replace(
