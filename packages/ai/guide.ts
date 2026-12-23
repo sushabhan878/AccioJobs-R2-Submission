@@ -1,10 +1,14 @@
 import { cricketReply } from './openrouter.ts'
 
 const off =
-  'That’s outside my topic of cricket. I’d be happy to explain a rule, discuss tactics or check the match score.'
+  'That’s outside my topic. I focus on cricket. I’d be happy to explain a rule, discuss tactics or check the match score.'
 export const unsure =
-  'Sorry, I can’t verify that cricket answer with the information I have. Could you specify the player, match or tournament?'
+  'Sorry, I can’t verify that cricket answer with the information I have. I can help with recorded match stats, rules and cricket history.'
 const lessons: [RegExp, string][] = [
+  [
+    /^(?:why do (?:fast )?bowlers (?:use|bowl) (?:a slower ball|slower balls)|what is a slower ball|how does a slower ball work)(?: in cricket)?$/,
+    'A slower ball looks like a normal fast delivery but arrives later. The batter may swing too early and mistime the shot. Bowlers often use it near the end of an innings when batters are trying to hit boundaries.',
+  ],
   [
     /^(?:what is|explain|how does) (?:a |the )?free hit(?: work)?$/,
     'In limited-overs cricket, a no-ball gives the batting side a free hit on the next delivery. The batter can’t be dismissed bowled, caught or lbw, but can still be run out. A wide or another no-ball carries the free hit forward.',
@@ -87,7 +91,12 @@ export async function guide(question: string, matchOnly: boolean) {
       cricket ||
       /\b(score|overs?|runs?|match|world cup|teams?|players?|league|captain|sports?)\b/.test(q)
     )
-      return decline()
+      return {
+        answer:
+          'Sorry, I couldn’t check that cricket question right now. Please try again shortly. I can still help with the live score and common rules.',
+        stat: 'unavailable',
+        supported: false,
+      }
     return {
       answer:
         'Sorry, I can’t check that right now. I can only help with cricket. Try asking about this match or a rule such as LBW.',

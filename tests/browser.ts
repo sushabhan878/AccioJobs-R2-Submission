@@ -8,7 +8,7 @@ try {
   page.on('pageerror', (e) => console.error(e.message))
   page.setDefaultTimeout(8000)
   await page.goto((process.env.WEB_URL ?? 'http://localhost:5174') + '/matches/demo')
-  await page.getByText('● LIVE').waitFor()
+  await page.locator('main').getByText('● LIVE').waitFor()
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.waitForTimeout(200)
@@ -18,7 +18,7 @@ try {
     console.log(width, 'passed')
   }
   await page.getByText('Scorecard').click()
-  await page.getByText('Bowling').waitFor()
+  await page.getByRole('heading', { name: 'Bowling' }).waitFor()
   await page.getByText('Predict', { exact: true }).click()
   await page.getByText('Chat', { exact: true }).click()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -52,9 +52,9 @@ try {
     await page.reload()
     await page.getByText(/Offline · Last updated/).waitFor()
     await page.getByText('Scorecard').click()
-    await page.getByText('Bowling').waitFor()
+    await page.getByRole('heading', { name: 'Bowling' }).waitFor()
     await context.setOffline(false)
-    await page.getByText('● LIVE').waitFor()
+    await page.locator('main').getByText('● LIVE').waitFor()
     console.log('Offline reopen and recovery passed')
   }
 } finally {
