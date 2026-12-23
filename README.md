@@ -83,6 +83,16 @@ Only ball frames advance seq. A ready frame carries throughSeq. Commentary uses 
 
 ## Verification
 
+**Public test on 23 December 2026** · [Raw timing and sequence report](docs/load-1798040582483.json) · [Tested revision](https://github.com/sushabhan878/AccioJobs-R2-Submission/commit/1b7ecdc64a6ca939740782d7a331b8a7dfc94cb2)
+
+All 50 WebSocket clients stayed connected for ten minutes on the public Render endpoint. Each received deliveries 1962–2202 in order, matching all 241 HTTP history entries with no gaps or duplicates. Of 12,050 receptions, 32 arrived during initial replay and 12,018 were timed after readiness.
+
+| Median | p95 | p99 | Maximum | At least 1 s | Longest server delivery gap |
+| --- | --- | --- | --- | --- | --- |
+| 480 ms | 538 ms | 618 ms | 843 ms | 0 | 2,650 ms |
+
+This was a single Windows client machine using the Asia/Kolkata time zone. The runner subtracts each database timestamp from client receipt time. During the run, a 286 ms round trip put the database clock approximately 319 ms behind the client midpoint. The table uses the raw, unadjusted values. These measurements include clock skew and do not establish global latency. The run included individual assistant requests and browser visits. Sustained concurrent chat and AI traffic remain untested.
+
 ```sh
 pnpm lint
 pnpm check
