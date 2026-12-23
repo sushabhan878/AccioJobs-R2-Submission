@@ -18,6 +18,7 @@ export async function comment(b: Ball) {
       '{striker} faces {bowler}. ' + what[0].toUpperCase() + what.slice(1) + '.',
     ],
     15000,
+    'commentary',
   )
   return line.replace('{bowler}', names[b.bowlerId]).replace('{striker}', names[b.strikerId])
 }

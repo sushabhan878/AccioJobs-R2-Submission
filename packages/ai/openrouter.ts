@@ -25,12 +25,14 @@ export async function available() {
     ))
   )
 }
-export async function reserve() {
+type Use = 'interactive' | 'commentary'
+export async function reserve(use: Use = 'interactive') {
   return tx(async (c) => {
     await c.query('select pg_advisory_xact_lock(17002)')
     await c.query("delete from inference_attempts where at<=clock_timestamp()-interval '24 hours'")
     const r = await c.query(
-      "insert into inference_attempts(at) select clock_timestamp() from inference_attempts having count(*)<50 and count(*) filter(where at>clock_timestamp()-interval '1 minute')<20",
+      "insert into inference_attempts(at) select clock_timestamp() from inference_attempts having count(*)<$1 and count(*) filter(where at>clock_timestamp()-interval '1 minute')<20",
+      [use === 'commentary' ? 15 : 50],
     )
     return r.rowCount === 1
   })
@@ -105,16 +107,23 @@ async function request(
   }
   return JSON.parse((await response.json()).choices[0].message.content)
 }
-export async function choose(task: string, input: string, choices: string[], timeout: number) {
-  return withBudget(() =>
-    requestChoice(process.env.OPENROUTER_API_KEY!.trim(), task, input, choices, timeout),
+export async function choose(
+  task: string,
+  input: string,
+  choices: string[],
+  timeout: number,
+  use: Use = 'interactive',
+) {
+  return withBudget(
+    () => requestChoice(process.env.OPENROUTER_API_KEY!.trim(), task, input, choices, timeout),
+    use,
   )
 }
-async function withBudget<T>(run: () => Promise<T>) {
+async function withBudget<T>(run: () => Promise<T>, use: Use = 'interactive') {
   if (!configured() || Date.now() < pausedUntil || active >= 2) throw Error('Inference unavailable')
   active++
   try {
-    if (!(await reserve())) throw Error('Free quota exhausted')
+    if (!(await reserve(use))) throw Error('Free quota exhausted')
     return await run()
   } finally {
     active--
