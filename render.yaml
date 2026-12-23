@@ -18,7 +18,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: ORIGIN
-        sync: false
+        value: https://krikbuzz-live-pearl.vercel.app
       - key: OPENROUTER_MODEL
         value: z-ai/glm-5.3:free
       - key: AI_COMMENTARY
