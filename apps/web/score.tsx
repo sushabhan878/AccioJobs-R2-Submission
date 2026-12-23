@@ -6,6 +6,7 @@ import {
   describe,
   phase,
   overs,
+  runCount,
   type Ball,
   type Snapshot,
 } from '../../packages/contracts/index.ts'
@@ -66,7 +67,7 @@ export function Hero({ s, status }: { s: Snapshot; status: string }) {
             <Chip key={'slot' + i} />
           ))}
         </div>
-        <span>{last?.overRuns ?? 0} runs</span>
+        <span>{runCount(last?.overRuns ?? 0)}</span>
       </div>
     </section>
   )
@@ -95,7 +96,7 @@ export function Feed({ s }: { s: Snapshot }) {
         <React.Fragment key={b.seq}>
           {i > 0 && b.overEnd && (
             <div className={c.end}>
-              End of over {b.over} · {b.overRuns} runs · {b.score.runs}/{b.score.wickets}
+              End of over {b.over} · {runCount(b.overRuns)} · {b.score.runs}/{b.score.wickets}
             </div>
           )}
           <article>

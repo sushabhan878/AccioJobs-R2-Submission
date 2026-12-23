@@ -1,5 +1,5 @@
 import { tx } from './index.ts'
-import { names } from '../contracts/index.ts'
+import { names, runCount } from '../contracts/index.ts'
 export async function matchLeaders() {
   return tx(async (c) => {
     const m = (await c.query("select last_seq,state from matches where id='demo'")).rows[0]
@@ -14,10 +14,10 @@ export async function matchLeaders() {
       answer: leaders.length
         ? leaders.map((p) => names[p.player]).join(' and ') +
           ' on ' +
-          leaders[0].runs +
-          ' runs this match'
-        : 'I can’t answer that from the recorded match data.',
-      supported: !!leaders.length,
+          runCount(leaders[0].runs) +
+          ' this match'
+        : 'No legal deliveries yet. The match leaderboard will be available after the first legal ball.',
+      supported: true,
       asOfSeq,
       innings: m.state.innings,
       evidence: { gameId: m.state.gameId, throughSeq: asOfSeq, stat: 'top' },

@@ -56,6 +56,46 @@ try {
   console.log(results.violations.map((v) => [v.id, v.impact, v.nodes[0].html]))
   assert(!results.violations.some((v) => v.impact === 'critical'))
   if (process.env.OFFLINE) {
+    const isolated = await browser.newContext({ serviceWorkers: 'block' })
+    try {
+      const probe = await isolated.newPage()
+      let connections = 0
+      await probe.routeWebSocket(/\/ws\?/, (socket) => {
+        if (++connections === 1) socket.send(JSON.stringify({ type: 'ready' }))
+        else socket.connectToServer()
+      })
+      await probe.goto(page.url())
+      await probe.locator('main').getByText('● LIVE').waitFor()
+      await probe.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await probe.getByLabel('Password').fill('temporary-test-input')
+      await probe.keyboard.press('Escape')
+      await probe.getByRole('button', { name: 'Sign in', exact: true }).click()
+      assert.equal(await probe.getByLabel('Password').inputValue(), '')
+      await probe.keyboard.press('Escape')
+      await probe.route('**/api/matches/demo/ask', (route) =>
+        route.fulfill({
+          status: 502,
+          contentType: 'text/html',
+          body: '<html>Bad gateway</html>',
+          headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin },
+        }),
+      )
+      await probe.getByRole('button', { name: 'Ask Krikbuzz' }).click()
+      await probe.getByText('Who is the top scorer?').click()
+      await probe.getByRole('button', { name: 'Ask', exact: true }).click()
+      await probe.getByText('Service temporarily unavailable. Please try again.').waitFor()
+      await probe.keyboard.press('Escape')
+      const deadline = Date.now() + 18000
+      while (connections < 2 && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      assert(connections >= 2)
+      await probe.locator('main').getByText('● LIVE').waitFor()
+      console.log('Stalled socket, sign-in reset and gateway error handling passed')
+    } finally {
+      await isolated.close()
+    }
+  }
+  if (process.env.OFFLINE) {
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
     })

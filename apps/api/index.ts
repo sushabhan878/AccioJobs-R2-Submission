@@ -44,7 +44,8 @@ app.addHook('onRequest', async (req, res) => {
 app.setErrorHandler((error, req, res) => {
   const err = error as Error & { code?: string; statusCode?: number }
   const status = err.code === '23505' ? 409 : (err.statusCode ?? 503)
-  if (status === 429) res.header('Retry-After', 10)
+  if (status === 429 && !res.hasHeader('Retry-After'))
+    res.header('Retry-After', err.code === 'COOLDOWN' ? 10 : 60)
   if (status >= 500) app.log.error({ request: req.id, code: err.code }, 'Dependency failed')
   res.code(status).send({
     error: {

@@ -3,6 +3,8 @@ import {
   score,
   prediction,
   buckets,
+  runCount,
+  wicketCount,
   teams,
   type Ball,
   type State,
@@ -32,10 +34,10 @@ export function advance(s: State, o: Outcome, seq: number, occurredAt: string) {
   const result =
     inningsEnd && s.target !== null
       ? won
-        ? teams[s.team] + ' won by ' + (10 - sc.wickets) + ' wickets'
+        ? teams[s.team] + ' won by ' + wicketCount(10 - sc.wickets)
         : sc.runs === s.target - 1
           ? 'Match tied'
-          : teams[1 - s.team] + ' won by ' + (s.target - 1 - sc.runs) + ' runs'
+          : teams[1 - s.team] + ' won by ' + runCount(s.target - 1 - sc.runs)
       : null
   const overRuns = s.overRuns + batRuns + extras
   const after = {

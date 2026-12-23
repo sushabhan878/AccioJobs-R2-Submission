@@ -1,5 +1,5 @@
 import { guide, lesson, normalize, unsure } from './guide.ts'
-import { names, describe, teams, type Ball } from '../contracts/index.ts'
+import { names, describe, teams, type Ball, runCount, wicketCount } from '../contracts/index.ts'
 import { matchLeaders } from '../db/stats.ts'
 import { snapshot } from '../db/index.ts'
 import { choose } from './openrouter.ts'
@@ -121,7 +121,7 @@ export async function ask(question: string) {
     prev = s.balls.findLast((b) => b.innings === s.innings && b.overEnd)
   const answers: Record<string, string | undefined> = {
     score: teams[s.team] + ' ' + sc.runs + '/' + sc.wickets,
-    wickets: sc.wickets + ' wickets down',
+    wickets: wicketCount(sc.wickets) + ' down',
     overs: sc.overs + ' overs',
     rate: sc.runRate !== null ? sc.runRate.toFixed(2) + ' runs per over' : undefined,
     top: sc.legalBalls
@@ -130,11 +130,11 @@ export async function ask(question: string) {
           .map((p) => names[p.player])
           .join(' and ') +
         ' on ' +
-        best +
-        ' runs this innings'
-      : undefined,
+        runCount(best) +
+        ' this innings'
+      : 'No legal deliveries yet this innings. Check back after the first legal ball for the top scorer.',
     last: last && describe(last),
-    previous: prev ? 'Over ' + prev.over + ': ' + prev.overRuns + ' runs' : undefined,
+    previous: prev ? 'Over ' + prev.over + ': ' + runCount(prev.overRuns) : undefined,
     target: s.target ? 'Target ' + s.target : undefined,
     required: s.target
       ? (((s.target - sc.runs) * 6) / (120 - sc.legalBalls)).toFixed(2) + ' runs per over required'
@@ -142,7 +142,7 @@ export async function ask(question: string) {
     boundaries: s.scorecard.reduce((n, p) => n + p.fours + p.sixes, 0) + ' boundaries',
     result: s.result ? 'Previous game: ' + s.result : undefined,
     batter: bat?.balls ? names[player] + ' scored ' + bat.runs : undefined,
-    bowler: bowl ? names[player] + ' took ' + bowl.wickets + ' wickets' : undefined,
+    bowler: bowl ? names[player] + ' took ' + wicketCount(bowl.wickets) : undefined,
   }
   const rule = /^(?:what is the run rate|run rate)$/.test(q) ? undefined : lesson(question)
   if (rule) intent = 'guide'

@@ -11,6 +11,7 @@ export function token(value: string) {
 export async function api<T = unknown>(url: string, body?: object, requestId?: string): Promise<T> {
   const session = bearer
   const response = await fetch(backend + url, {
+    signal: AbortSignal.timeout(url === path ? 75000 : 25000),
     method: body ? 'POST' : 'GET',
     headers: {
       ...(requestId ? { 'Idempotency-Key': requestId } : {}),
@@ -18,15 +19,20 @@ export async function api<T = unknown>(url: string, body?: object, requestId?: s
       ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
     },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw Error('Connection interrupted. Check your connection and try again.')
   })
-  const data = await response.json()
+  const data = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401 && session && session === bearer) {
       bearer = ''
       window.dispatchEvent(new Event('expired'))
     }
-    throw Error(data.error?.message ?? 'Request failed')
+    if (response.status === 429 && data?.error?.code !== 'COOLDOWN')
+      throw Error('Too many requests. Please wait a minute and try again.')
+    throw Error(data?.error?.message ?? 'Service temporarily unavailable. Please try again.')
   }
+  if (data === null) throw Error('The server returned an invalid response. Please try again.')
   return data
 }
 type Action =
@@ -121,6 +127,7 @@ export function useLive() {
   useEffect(() => {
     let ws: WebSocket | undefined,
       timer: number,
+      watchdog: number,
       attempt = 0,
       closed = false,
       cursor = 0,
@@ -144,6 +151,7 @@ export function useLive() {
     }
     async function connect() {
       clearTimeout(timer)
+      clearTimeout(watchdog)
       const id = ++generation
       ws?.close()
       if (!navigator.onLine) return retry()
@@ -153,16 +161,26 @@ export function useLive() {
         const socket = (ws = new WebSocket(
           (backend || location.origin).replace(/^http/, 'ws') + '/ws?matchId=demo&since=' + cursor,
         ))
-        socket.onclose = () => {
+        const disconnect = () => {
           if (id === generation) {
             generation++
+            clearTimeout(watchdog)
+            socket.close()
             retry()
           }
         }
+        socket.onclose = disconnect
+        // A half-open connection can stop receiving deliveries without firing close.
+        function watch(ms: number) {
+          clearTimeout(watchdog)
+          watchdog = window.setTimeout(disconnect, ms)
+        }
+        watch(20000)
         socket.onmessage = ({ data }) => {
           if (id !== generation) return
           const e = JSON.parse(data)
           if (e.type === 'ready') {
+            watch(12000)
             change('Live')
             attempt = 0
             void refresh(id).catch(() => {})
@@ -172,9 +190,10 @@ export function useLive() {
           if (e.type === 'ball') {
             if (e.seq <= cursor) return
             if (e.seq !== cursor + 1) {
-              socket.close()
+              disconnect()
               return
             }
+            watch(12000)
             cursor = e.seq
             dispatch(e)
             if (e.inningsEnd) {
@@ -210,6 +229,7 @@ export function useLive() {
       generation++
       ws?.close()
       clearTimeout(timer)
+      clearTimeout(watchdog)
       window.removeEventListener('online', connect)
       window.removeEventListener('offline', connect)
     }

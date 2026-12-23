@@ -1,4 +1,5 @@
 .git
+.vercel
 .pgdata
 **/node_modules
 **/dist

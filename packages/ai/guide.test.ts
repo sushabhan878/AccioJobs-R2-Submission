@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { ask } from './index.ts'
 import { cricketReply } from './openrouter.ts'
+import { snapshot } from '../db/index.ts'
 vi.mock('./openrouter.ts', () => ({ cricketReply: vi.fn(), available: vi.fn() }))
 vi.mock('../db/index.ts', () => ({
-  snapshot: async () => ({
+  snapshot: vi.fn(async () => ({
     score: { runs: 85, wickets: 3, overs: '12.1', legalBalls: 73, runRate: 6.98 },
     innings: 1,
     team: 0,
@@ -11,8 +12,19 @@ vi.mock('../db/index.ts', () => ({
     balls: [],
     scorecard: [{ player: 0, runs: 45, balls: 33, fours: 4, sixes: 1 }],
     bowling: [],
-  }),
+  })),
 }))
+it('explains a new innings without inventing a top scorer', async () => {
+  const state = await snapshot()
+  vi.mocked(snapshot).mockResolvedValueOnce({
+    ...state,
+    score: { runs: 1, wickets: 0, overs: '0.0', legalBalls: 0, runRate: null },
+    scorecard: [],
+  })
+  const result = await ask('Who is the top scorer?')
+  expect(result.answer).toContain('No legal deliveries')
+  expect(result.evidence.stat).toBe('top')
+})
 it('uses verified match data and local definitions before the provider', async () => {
   expect((await ask('Could you please tell me the current score right now?')).answer).toContain(
     '85/3',

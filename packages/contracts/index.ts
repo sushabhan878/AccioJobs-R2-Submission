@@ -27,6 +27,8 @@ export const buckets = ['0-5', '6-10', '11+'] as const
 export type Bucket = (typeof buckets)[number]
 export type Outcome = 0 | 1 | 2 | 3 | 4 | 6 | 'wide' | 'no_ball' | 'wicket'
 export const overs = (n: number) => Math.floor(n / 6) + '.' + (n % 6)
+export const runCount = (n: number) => n + (n === 1 ? ' run' : ' runs')
+export const wicketCount = (n: number) => n + (n === 1 ? ' wicket' : ' wickets')
 export function score(runs = 0, wickets = 0, legalBalls = 0) {
   return {
     runs,

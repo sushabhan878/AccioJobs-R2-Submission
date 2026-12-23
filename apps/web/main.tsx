@@ -95,6 +95,10 @@ function App() {
   useEffect(() => {
     function expired() {
       login('')
+      requestId.current = null
+      write('')
+      pick('')
+      setCooldown(0)
       cache.clear()
       open('Sign in')
     }
@@ -157,7 +161,9 @@ function App() {
               <button
                 key={x}
                 aria-pressed={(current?.bucket ?? (intent === key ? choice : '')) === x}
-                disabled={!live || !!current || busy}
+                disabled={
+                  !live || !!current || busy || (!!name && (mine.isPending || mine.isError))
+                }
                 onClick={() => {
                   save(key)
                   pick(x)
@@ -168,17 +174,22 @@ function App() {
               </button>
             ))}
           </div>
-          {current ? (
+          {name && mine.isError ? (
+            <button onClick={() => mine.refetch()}>Retry loading predictions</button>
+          ) : current ? (
             <p>✓ Saved · {current.bucket} runs</p>
           ) : choice && intent === key && name ? (
             <button
               className={c.primary}
-              disabled={!live || busy}
+              disabled={!live || busy || mine.isPending}
               onClick={() =>
                 run(async () => {
-                  await api(path + '/predictions', { ...target, bucket: choice })
-                  pick('')
-                  await mine.refetch()
+                  try {
+                    await api(path + '/predictions', { ...target, bucket: choice })
+                    pick('')
+                  } finally {
+                    await mine.refetch()
+                  }
                 })
               }
             >
@@ -254,6 +265,7 @@ function App() {
                     await api('/api/auth/logout', {})
                     token('')
                     requestId.current = null
+                    setCooldown(0)
                     write('')
                     pick('')
                     login('')
@@ -387,7 +399,7 @@ function App() {
           <X />
         </button>
         <h2>{modal}</h2>
-        <form onSubmit={submit}>
+        <form key={modal} onSubmit={submit}>
           {modal === 'Create account' && (
             <label>
               Display name

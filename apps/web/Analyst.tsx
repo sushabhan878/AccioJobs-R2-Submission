@@ -18,7 +18,7 @@ const starters = [
   { icon: BookOpen, label: 'Cricket rules', text: 'How does a free hit work?' },
   { icon: Target, label: 'Bowling', text: 'What is a yorker?' },
 ]
-type Turn = { question: string; reply?: Answer; error?: boolean }
+type Turn = { question: string; reply?: Answer; error?: string }
 function source(reply: Answer) {
   const kind = reply.evidence?.stat
   if (!reply.supported) return 'Krikbuzz'
@@ -62,8 +62,9 @@ export function Analyst({
     try {
       const reply = await api<Answer>(path + '/ask', { question })
       update([...history, { question, reply }])
-    } catch {
-      update([...history, { question, error: true }])
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : 'Please try again in a moment.'
+      update([...history, { question, error }])
     } finally {
       wait(false)
     }
@@ -133,7 +134,7 @@ export function Analyst({
                   <small>{reply ? source(reply) : 'Krikbuzz'}</small>
                   {error ? (
                     <>
-                      <span>I couldn’t reach the assistant. Please try again in a moment.</span>
+                      <span>{error}</span>
                       <button
                         onClick={() => {
                           set(question)
